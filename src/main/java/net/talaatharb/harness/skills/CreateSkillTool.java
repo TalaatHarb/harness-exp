@@ -35,8 +35,9 @@ public class CreateSkillTool implements Tool {
 
     @Override
     public String description() {
-        return "Creates or updates a reusable skill: named instructions added to your system prompt whenever the "
-                + "user's message contains one of its trigger phrases (no triggers = always added). It is saved to "
+        return "Creates or updates a reusable skill. With triggers it is selected by the model and loaded on demand; "
+                + "without triggers it is always added to the system prompt. Describe when to use it in the description. "
+                + "It is saved to "
                 + "the skills folder and kept across restarts; a skill with the same name is replaced. Use it for "
                 + "durable guidance worth reusing, not for one-off facts.";
     }
@@ -68,7 +69,7 @@ public class CreateSkillTool implements Tool {
             boolean replacing = repository.findByName(skill.name).isPresent();
             SkillDefinition saved = repository.save(skill);
             String when = saved.triggers.isEmpty() ? "It is always active."
-                    : "It is active when the user's message contains: " + String.join(", ", saved.triggers) + ".";
+                    : "It is available for the model to load when relevant.";
             return ToolResult.ok("Skill '" + saved.name + "' " + (replacing ? "updated" : "created") + " ("
                     + repository.file(saved.id) + "). " + when);
         } catch (IllegalArgumentException e) {

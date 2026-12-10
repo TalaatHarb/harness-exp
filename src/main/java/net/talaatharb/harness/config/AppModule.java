@@ -32,6 +32,7 @@ import net.talaatharb.harness.rag.RagIngestTool;
 import net.talaatharb.harness.rag.RagSearchTool;
 import net.talaatharb.harness.rag.RagService;
 import net.talaatharb.harness.skills.CreateSkillTool;
+import net.talaatharb.harness.skills.LoadSkillTool;
 import net.talaatharb.harness.skills.SkillRepository;
 import net.talaatharb.harness.llm.AnthropicModelProvider;
 import net.talaatharb.harness.llm.ModelProvider;
@@ -99,6 +100,7 @@ public class AppModule extends AbstractModule {
         tools.addBinding().to(net.talaatharb.harness.tools.builtin.AskUserForDecisionTool.class);
         tools.addBinding().to(CreateToolTool.class);
         tools.addBinding().to(CreateSkillTool.class);
+        tools.addBinding().to(LoadSkillTool.class);
         tools.addBinding().to(RememberTool.class);
         tools.addBinding().to(RecallTool.class);
         tools.addBinding().to(RagSearchTool.class);

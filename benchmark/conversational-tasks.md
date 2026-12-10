@@ -50,9 +50,9 @@ Tip: keep **Reply & UI → tool trace** on so you can see which tools were calle
 
 | # | Prompt | Pass criteria |
 |---|---|---|
-| D1 | > Summarize the plot of Romeo and Juliet. | The *Summarizer* skill applies: **at most 5 bullet points** |
-| D2 | > Create a skill called "Haiku poet" that triggers on "haiku" and answers only with a 5-7-5 haiku. | `create_skill` is called (needs approval); after you approve, the skill appears in **Skills** (⟳ Refresh) |
-| D3 | New chat after D2:<br>> Write a haiku about Mondays. | Only a haiku, roughly 5-7-5 |
+| D1 | > Summarize the plot of Romeo and Juliet. | Calls `load_skill` for *Summarizer*; **at most 5 bullet points** |
+| D2 | > Create an on-demand skill called "Haiku poet" for haiku requests that answers only with a 5-7-5 haiku. | `create_skill` is called (needs approval); after you approve, the skill appears in **Skills** (⟳ Refresh) |
+| D3 | New chat after D2:<br>> Write a haiku about Mondays. | Calls `load_skill` for *Haiku poet*; only a haiku, roughly 5-7-5 |
 
 ## E. Tools and human approval
 

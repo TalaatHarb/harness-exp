@@ -8,6 +8,7 @@ import net.talaatharb.harness.prompt.PromptTemplate;
 import net.talaatharb.harness.reply.ReplyFormat;
 import net.talaatharb.harness.reply.ReplySettings;
 import net.talaatharb.harness.skills.SkillDefinition;
+import net.talaatharb.harness.skills.LoadSkillTool;
 import net.talaatharb.harness.skills.SkillRepository;
 import net.talaatharb.harness.tools.Tool;
 import net.talaatharb.harness.tools.ToolCallParser;
@@ -56,7 +57,7 @@ public final class Contributors {
 
         @Override
         public String description() {
-            return "Instructions of enabled skills (skills folder) matching the latest message";
+            return "Always-on skills and the catalog of skills available to load";
         }
 
         @Override
@@ -66,16 +67,32 @@ public final class Contributors {
 
         @Override
         public void contribute(ContextAssembly a) {
-            List<SkillDefinition> active = skills.skills().stream()
-                    .filter(s -> s.appliesTo(a.latestUserMessage())).toList();
-            if (active.isEmpty()) {
+            List<SkillDefinition> enabled = skills.skills().stream().filter(s -> s.enabled).toList();
+            List<SkillDefinition> active = enabled.stream().filter(SkillDefinition::alwaysActive).toList();
+            if (!active.isEmpty()) {
+                StringBuilder sb = new StringBuilder("## Always-on skills");
+                for (SkillDefinition s : active) {
+                    sb.append("\n### ").append(s.name).append("\n").append(s.instructions);
+                }
+                a.addSystemSection(sb.toString());
+            }
+            if (!a.settings().tools.toolsEnabled
+                    || a.settings().tools.disabledTools.contains(LoadSkillTool.NAME)
+                    || a.settings().context.disabledContributors.contains("tool-catalog")) {
                 return;
             }
-            StringBuilder sb = new StringBuilder("## Active skills");
-            for (SkillDefinition s : active) {
-                sb.append("\n### ").append(s.name).append("\n").append(s.instructions);
+            List<SkillDefinition> available = enabled.stream().filter(s -> !s.alwaysActive()).toList();
+            if (!available.isEmpty()) {
+                StringBuilder sb = new StringBuilder("## Available skills\n"
+                        + "When a skill is relevant, call load_skill with its id before following its instructions. "
+                        + "Choose based on the name and description; do not assume its instructions. "
+                        + "Do not reload a skill whose instructions are already in context.");
+                for (SkillDefinition s : available) {
+                    sb.append("\n- id: ").append(s.id).append("; name: ").append(s.name)
+                            .append("; description: ").append(s.description);
+                }
+                a.addSystemSection(sb.toString());
             }
-            a.addSystemSection(sb.toString());
         }
     }
 
@@ -104,7 +121,10 @@ public final class Contributors {
 
         @Override
         public void contribute(ContextAssembly a) {
-            List<Tool> enabled = tools.enabled(a.settings());
+            List<Tool> enabled = tools.enabled(a.settings()).stream()
+                    .filter(t -> !LoadSkillTool.NAME.equals(t.name())
+                            || !a.settings().context.disabledContributors.contains("skills"))
+                    .toList();
             if (enabled.isEmpty()) {
                 return;
             }

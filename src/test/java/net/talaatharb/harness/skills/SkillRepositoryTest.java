@@ -162,4 +162,16 @@ class SkillRepositoryTest {
         assertFalse(bad.success());
         assertTrue(bad.output().contains("instructions"), bad.output());
     }
+
+    @Test
+    void loadSkillReturnsOnlyEnabledSkillsById() throws Exception {
+        SkillRepository repo = new SkillRepository(skillsDir(), null);
+        repo.save(new SkillDefinition("Hidden", "Not available", "private instructions", List.of("x"), false));
+        LoadSkillTool tool = new LoadSkillTool(repo);
+
+        assertTrue(tool.execute(java.util.Map.of("id", "code-reviewer")).output().contains("When reviewing code"));
+        assertFalse(tool.execute(java.util.Map.of("id", "hidden")).success());
+        assertFalse(tool.execute(java.util.Map.of("id", "../code-reviewer")).success());
+        assertFalse(tool.execute(java.util.Map.of()).success());
+    }
 }

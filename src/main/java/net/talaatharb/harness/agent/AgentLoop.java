@@ -1,7 +1,9 @@
 package net.talaatharb.harness.agent;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
@@ -19,6 +21,7 @@ import net.talaatharb.harness.config.HarnessSettings;
 import net.talaatharb.harness.config.SettingsStore;
 import net.talaatharb.harness.context.ContextBuild;
 import net.talaatharb.harness.context.ContextBuilder;
+import net.talaatharb.harness.context.ContextSection;
 import net.talaatharb.harness.context.TokenEstimator;
 import net.talaatharb.harness.guardrails.GuardrailResult;
 import net.talaatharb.harness.guardrails.GuardrailService;
@@ -32,6 +35,7 @@ import net.talaatharb.harness.llm.ModelProviderException;
 import net.talaatharb.harness.llm.ModelProviderRegistry;
 import net.talaatharb.harness.llm.ModelReply;
 import net.talaatharb.harness.llm.ModelRequest;
+import net.talaatharb.harness.skills.LoadSkillTool;
 import net.talaatharb.harness.tools.Tool;
 import net.talaatharb.harness.tools.ToolCall;
 import net.talaatharb.harness.tools.ToolCallParser;
@@ -219,6 +223,7 @@ public class AgentLoop {
         compactIfNeeded(ctx, conversation, provider, listener);
 
         int repairs = 0;
+        Map<String, ChatMessage> loadedSkills = new LinkedHashMap<>();
         // An explicit write request must not be satisfied by a generated card or an unsupported success claim.
         String requiredTool = input.content().matches("(?is)^\\s*(?:please\\s+)?remember\\s+that\\s+\\S.*")
                 && tools.findEnabled(net.talaatharb.harness.memory.RememberTool.NAME, s).isPresent()
@@ -237,6 +242,22 @@ public class AgentLoop {
             ContextBuild build = contextBuilder.buildDetailed(s, conversation.unsummarized(),
                     conversation.summary());
             List<ChatMessage> assembled = new ArrayList<>(build.messages());
+            List<ChatMessage> retainedSkills = new ArrayList<>();
+            for (ChatMessage skill : loadedSkills.values()) {
+                if (!assembled.contains(skill)) {
+                    retainedSkills.add(skill);
+                }
+            }
+            if (!retainedSkills.isEmpty()) {
+                int position = !assembled.isEmpty()
+                        && assembled.get(0).role() == net.talaatharb.harness.llm.Role.SYSTEM ? 1 : 0;
+                assembled.addAll(position, retainedSkills);
+                List<ContextSection> sections = new ArrayList<>(build.sections());
+                sections.add(new ContextSection("loaded-skills", retainedSkills.size(),
+                        retainedSkills.stream().mapToInt(m -> m.contentForModel().length()).sum(),
+                        TokenEstimator.estimate(retainedSkills)));
+                build = new ContextBuild(assembled, sections);
+            }
             if (requiredTool != null && !ctx.attempted(requiredTool)) {
                 String instruction = "The user explicitly requested a memory write. You must call "
                         + "`remember` with every requested fact before replying. A UI card or an assurance does not "
@@ -395,7 +416,12 @@ public class AgentLoop {
             ctx.setLastToolResult(toolResult);
             listener.onToolResult(displayCall, toolResult);
             hooks.fire(HookPoint.AFTER_TOOL_CALL, ctx);
-            conversation.add(ChatMessage.tool(toolCall.name(), formatToolResult(toolCall, toolResult, s)));
+            ChatMessage toolMessage = ChatMessage.tool(toolCall.name(), formatToolResult(toolCall, toolResult, s));
+            conversation.add(toolMessage);
+            if (toolResult.success() && LoadSkillTool.NAME.equals(toolCall.name())
+                    && toolCall.arguments().get("id") instanceof String id) {
+                loadedSkills.put(id, toolMessage);
+            }
         }
     }
 
@@ -472,6 +498,9 @@ public class AgentLoop {
     private ToolResult executeTool(AgentRunContext ctx, ToolCall call, AgentListener listener)
             throws InterruptedException {
         HarnessSettings s = ctx.settings();
+        if (LoadSkillTool.NAME.equals(call.name()) && s.context.disabledContributors.contains("skills")) {
+            return ToolResult.error("Skills are disabled in the context builder.");
+        }
         if (ctx.wasDenied(call.name())) {
             return ToolResult.error("This tool was already denied in this run. The action was not executed. "
                     + "Do not retry it; tell the user it was not completed.");
@@ -520,7 +549,8 @@ public class AgentLoop {
     static String formatToolResult(ToolCall call, ToolResult result, HarnessSettings s) {
         String output = result.output() == null ? "" : result.output();
         int max = Math.max(100, s.tools.maxToolOutputChars);
-        if (output.length() > max && !net.talaatharb.harness.memory.RememberTool.NAME.equals(call.name())) {
+        if (output.length() > max && !net.talaatharb.harness.memory.RememberTool.NAME.equals(call.name())
+                && !(result.success() && LoadSkillTool.NAME.equals(call.name()))) {
             output = output.substring(0, max) + "\n[truncated " + (output.length() - max) + " chars]";
         }
         return "Result of tool `" + call.name() + "` (" + (result.success() ? "success" : "error") + "):\n" + output;

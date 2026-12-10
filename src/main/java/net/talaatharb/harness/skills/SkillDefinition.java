@@ -2,15 +2,13 @@ package net.talaatharb.harness.skills;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 /**
- * A reusable block of instructions injected into the context. A skill with no
- * triggers is always active (when enabled); otherwise it is only injected when
- * the latest user message contains one of its trigger phrases.
+ * A reusable block of instructions. An enabled skill with no triggers is always
+ * active; otherwise the model can load it on demand.
  * <p>
  * Skills are stored as {@code <skills folder>/<id>/SKILL.md}; see {@link SkillFiles} and {@link SkillRepository}.
  */
@@ -44,16 +42,8 @@ public class SkillDefinition {
         return copy;
     }
 
-    public boolean appliesTo(String userMessage) {
-        if (!enabled) {
-            return false;
-        }
-        if (triggers == null || triggers.isEmpty()) {
-            return true;
-        }
-        String text = userMessage == null ? "" : userMessage.toLowerCase(Locale.ROOT);
-        return triggers.stream().filter(t -> t != null && !t.isBlank())
-                .anyMatch(t -> text.contains(t.toLowerCase(Locale.ROOT).trim()));
+    public boolean alwaysActive() {
+        return enabled && (triggers == null || triggers.isEmpty());
     }
 
     /** The skills bundled with the app, seeded into an empty skills folder on first start. */

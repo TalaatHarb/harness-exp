@@ -42,12 +42,12 @@ class ProfileManagerTest {
         var codingSkills = new net.talaatharb.harness.skills.SkillRepository(
                 manager.settingsPath("coding").resolveSibling("skills"), null);
         var tutor = learningSkills.find("interactive-tutor").orElseThrow();
-        assertTrue(tutor.appliesTo("teach me recursion"), "tutor should be always on");
+        assertTrue(tutor.alwaysActive(), "tutor should be always on");
         assertTrue(tutor.instructions.contains("ask_user_for_decision"));
         assertTrue(learningSkills.find("summarizer").isPresent(), "general defaults are kept");
         assertTrue(learningSkills.find("refactoring").isEmpty());
-        assertTrue(codingSkills.find("feature-development").orElseThrow().appliesTo("Implement CSV export"));
-        assertTrue(codingSkills.find("refactoring").orElseThrow().appliesTo("Please refactor the parser"));
+        assertFalse(codingSkills.find("feature-development").orElseThrow().alwaysActive());
+        assertFalse(codingSkills.find("refactoring").orElseThrow().alwaysActive());
         assertTrue(codingSkills.find("interactive-tutor").isEmpty());
         assertFalse(Files.exists(legacy.resolveSibling("skills")), "default profile skills are seeded lazily");
         assertEquals("", learning.model.apiKey);

@@ -40,6 +40,8 @@ import net.talaatharb.harness.llm.ModelRequest;
 import net.talaatharb.harness.llm.ModelSettings;
 import net.talaatharb.harness.llm.Role;
 import net.talaatharb.harness.skills.CreateSkillTool;
+import net.talaatharb.harness.skills.LoadSkillTool;
+import net.talaatharb.harness.skills.SkillDefinition;
 import net.talaatharb.harness.skills.SkillRepository;
 import net.talaatharb.harness.tools.ToolCallParser;
 import net.talaatharb.harness.tools.ToolRegistry;
@@ -121,7 +123,7 @@ class AgentLoopTest {
         store.replace(s);
         ToolRegistry tools = new ToolRegistry(Set.of(new CurrentTimeTool(), new ReadFileTool(),
                 new CreateToolTool(dynamic, () -> Set.of(new CurrentTimeTool(), new ReadFileTool())),
-                new CreateSkillTool(skillsRef())),
+                new CreateSkillTool(skillsRef()), new LoadSkillTool(skillsRef())),
                 McpToolSource.NONE, dynamic);
         ContextBuilder context = new ContextBuilder(Set.of(new Contributors.SystemPrompt(), new Contributors.Skills(skills),
                 new Contributors.ToolCatalog(tools), new Contributors.HistoryWindow()));
@@ -402,13 +404,15 @@ class AgentLoopTest {
     }
 
     @Test
-    void agentCreatesSkillThatIsInjectedWhenTriggered() {
+    void agentCreatesSkillThatCanBeLoadedOnDemand() {
         String create = "```tool_call\n" + ToolCallParser.toJson(Map.of("name", "create_skill", "arguments",
                 Map.of("name", "Pirate voice", "description", "Talk like a pirate",
                         "triggers", List.of("pirate", "arr"), "instructions", "Answer like a pirate, matey.")))
                 + "\n```";
         approvalAnswer = ApprovalDecision.APPROVED_ALWAYS;
-        ScriptedProvider provider = ScriptedProvider.of(create, "Skill saved.", "Arr!");
+        String load = "```tool_call\n" + ToolCallParser.toJson(Map.of("name", "load_skill", "arguments",
+                Map.of("id", "pirate-voice"))) + "\n```";
+        ScriptedProvider provider = ScriptedProvider.of(create, "Skill saved.", load, "Arr!");
         AgentLoop loop = loop(provider);
         update(s -> s.approval.policy = ApprovalPolicy.NEVER);
         Conversation conversation = new Conversation();
@@ -423,7 +427,51 @@ class AgentLoopTest {
 
         run(loop, "talk like a pirate please", conversation);
         String systemPrompt = provider.requests.get(2).messages().get(0).content();
-        assertTrue(systemPrompt.contains("Answer like a pirate, matey."), systemPrompt);
+        assertTrue(systemPrompt.contains("pirate-voice"), systemPrompt);
+        assertFalse(systemPrompt.contains("Answer like a pirate, matey."), systemPrompt);
+        assertTrue(provider.requests.get(3).messages().stream()
+                .anyMatch(m -> m.content().contains("Answer like a pirate, matey.")));
+    }
+
+    @Test
+    void loadedSkillSurvivesHistoryWindowWithoutTruncationForCurrentRun() throws Exception {
+        String load = "```tool_call\n{\"name\":\"load_skill\",\"arguments\":{\"id\":\"long-skill\"}}\n```";
+        ScriptedProvider provider = ScriptedProvider.of(load, TIME_CALL, "done", "next turn");
+        AgentLoop loop = loop(provider);
+        String instructions = "A".repeat(9000) + " END-OF-SKILL";
+        skills.save(new SkillDefinition("Long skill", "Long guidance", instructions, List.of("long"), true));
+        update(s -> {
+            s.context.maxHistoryMessages = 1;
+            s.context.compactionEnabled = false;
+            s.tools.maxToolOutputChars = 100;
+        });
+        Conversation conversation = new Conversation();
+
+        assertEquals(AgentRunResult.Status.COMPLETED, run(loop, "help", conversation).status());
+        assertFalse(provider.requests.get(0).messages().stream()
+                .anyMatch(m -> m.content().contains("END-OF-SKILL")));
+        for (int i = 1; i <= 2; i++) {
+            assertTrue(provider.requests.get(i).messages().stream()
+                    .anyMatch(m -> m.content().contains(instructions)));
+        }
+        assertTrue(provider.requests.get(2).messages().getLast().content().contains("current_time"));
+        run(loop, "another request", conversation);
+        assertFalse(provider.requests.get(3).messages().stream()
+                .anyMatch(m -> m.content().contains("END-OF-SKILL")));
+    }
+
+    @Test
+    void disabledSkillsContributorRejectsLoadCalls() {
+        String load = "```tool_call\n{\"name\":\"load_skill\",\"arguments\":{\"id\":\"code-reviewer\"}}\n```";
+        ScriptedProvider provider = ScriptedProvider.of(load, "done");
+        AgentLoop loop = loop(provider);
+        update(s -> s.context.disabledContributors.add("skills"));
+        Conversation conversation = new Conversation();
+
+        run(loop, "review", conversation);
+
+        assertFalse(provider.requests.get(0).messages().get(0).content().contains("- load_skill:"));
+        assertTrue(conversation.snapshot().get(2).content().contains("Skills are disabled"));
     }
 
     @Test

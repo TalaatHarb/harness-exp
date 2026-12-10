@@ -55,7 +55,7 @@ file editing, shell, Python and dynamic-tool creation. Adjust each profile in **
 Built-in profiles also start with their own skills (plus the general defaults), which can be edited in **⚙ Harness**:
 - **Learning — Interactive tutor** (always on): teaches through a loop of multiple-choice questions asked with
   `ask_user_for_decision`, feedback on each answer, the next adaptive question, and periodic progress summaries.
-- **Coding — Feature development** and **Refactoring** (triggered by words such as "implement" or "refactor"):
+- **Coding — Feature development** and **Refactoring** (loaded on demand):
   starter workflows for understanding, clarifying, planning, editing and verifying changes.
 
 ![The Learning profile's tutor asking a multiple-choice question about the Prime Number Theorem](img/LearningProfile.PNG)
@@ -74,7 +74,7 @@ that file is the Default profile and its sibling profile folder holds the others
 |---|---|---|
 | Model | Provider (`ollama` local/cloud, `openai`, `anthropic`), base URL, API key, model, timeout, streaming, max output tokens. See [Cloud models](#cloud-models-openai--anthropic) | `llm` |
 | System prompt | Template with `{{date}}`, `{{time}}`, `{{model}}`, `{{os}}`, `{{user}}` variables | `prompt` |
-| Skills | Edits the skills folder (`~/.harness-exp/skills/<id>/SKILL.md`): new / save / delete / revert, plus **⟳ Refresh** to pick up outside edits or agent-created skills. Skills are injected always or only when trigger words match | `skills` folder |
+| Skills | Edits the skills folder (`~/.harness-exp/skills/<id>/SKILL.md`): new / save / delete / revert, plus **⟳ Refresh** to pick up outside edits or agent-created skills. Skills are always injected or loaded on demand | `skills` folder |
 | Memory | Long-term memories: backend (Markdown folder or MapDB), context/recall limits, direct explicit writes; list / search / add / edit / delete memories and copy them to the other backend. See [Memory](#memory) | `memory` |
 | RAG | Per-conversation documents: automatic context on/off, embedder (Ollama embedding model or built-in offline) with a **Test** button, chunk size/overlap, passages in context, search limits, min similarity, max file size. See [RAG](#rag-documents) | `rag` |
 | Context builder | Ordered `ContextContributor` pipeline (toggleable), history window, conversation compaction, pinned context, attachment limits; the preview shows estimated tokens per contributor | `context` |
@@ -362,7 +362,7 @@ Skills are stored as files, one folder per skill, following the common `SKILL.md
 ---
 name: "Code reviewer"
 description: "Reviews code snippets"
-triggers: ["review","code"]   # or "review, code", or a "- item" list; empty = always injected
+triggers: ["review","code"]   # non-empty = on demand; empty = always injected
 enabled: true
 ---
 
@@ -373,6 +373,14 @@ When asked to review code, list bugs first, then risks, then style nits.
   Skills from older `settings.json` files are moved into the folder once.
 - The folder is read at startup. Use **⟳ Refresh** in the Skills section to re-read it after editing files by hand.
   Files that can't be read are skipped and listed there.
+- Enabled skills with a non-empty `triggers` list appear by ID, name and description in the model's catalog. The
+  model decides when to call `load_skill` with the ID; trigger words are no longer matched. Write descriptions that
+  explain when to use each skill. Instructions are returned in the tool result and retained for the current agent
+  run even if they fall outside the history window; like other tool results they may remain in conversation history.
+  Selection is not guaranteed. Skills without triggers remain always-on for compatibility.
+- Disabling the skills context contributor suppresses both the catalog and skill loading. If tools or `load_skill`
+  are disabled, on-demand skills are unavailable; if the tool catalog is disabled, they are not advertised.
+  Always-on skills remain active in either case.
 - The agent can add or update skills with the `create_skill` tool (`name`, `description`, `triggers`,
   `instructions`). A skill with the same name is replaced. The tool is SENSITIVE and needs approval on every call.
 

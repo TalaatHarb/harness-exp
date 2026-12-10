@@ -17,7 +17,7 @@
     <padding><Insets top="16" right="16" bottom="16" left="16"/></padding>
     <Label text="Skills" styleClass="section-title"/>
     <Label wrapText="true" styleClass="section-help"
-           text="Reusable instruction packs, one &lt;skill&gt;/SKILL.md per skill in the skills folder (front matter + instructions). A skill without triggers is always injected; otherwise only when the user's message contains a trigger phrase. The agent can add skills with the create_skill tool. Changes here are saved straight to the folder; edit the files by hand and press Refresh to pick them up."/>
+           text="Reusable instruction packs, one &lt;skill&gt;/SKILL.md per skill. A skill without triggers is always injected; otherwise the model selects it using its name and description and calls load_skill. Trigger words are retained for compatibility, not matched. Changes here are saved straight to the folder; press Refresh after outside edits."/>
     <HBox spacing="6" alignment="CENTER_LEFT">
         <Label text="Folder:"/>
         <TextField fx:id="folderField" editable="false" HBox.hgrow="ALWAYS" styleClass="mono"/>
@@ -38,9 +38,9 @@
             <CheckBox fx:id="enabledCheck" text="Enabled"/>
             <Label text="Name"/>
             <TextField fx:id="nameField"/>
-            <Label text="Description"/>
+            <Label text="Description (include when to use the skill)"/>
             <TextField fx:id="descriptionField"/>
-            <Label text="Triggers (comma separated, empty = always)"/>
+            <Label text="Triggers (legacy; non-empty = on demand, empty = always)"/>
             <TextField fx:id="triggersField"/>
             <Label text="Instructions"/>
             <TextArea fx:id="instructionsArea" wrapText="true" VBox.vgrow="ALWAYS"/>
