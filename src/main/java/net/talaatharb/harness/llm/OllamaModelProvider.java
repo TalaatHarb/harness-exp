@@ -95,8 +95,12 @@ public class OllamaModelProvider implements ModelProvider {
                 .withModel(request.model())
                 .withMessages(messages)
                 .withUseTools(false);
-        if (config.temperature != null || config.seed != null) {
+        if (config.temperature != null || config.seed != null || config.contextWindowTokens > 0) {
             OptionsBuilder options = new OptionsBuilder();
+            if (config.contextWindowTokens > 0) {
+                options.setNumCtx(config.contextWindowTokens);
+                options.setNumPredict(Math.max(1, config.maxOutputTokens));
+            }
             if (config.temperature != null) {
                 options.setTemperature(config.temperature.floatValue());
             }

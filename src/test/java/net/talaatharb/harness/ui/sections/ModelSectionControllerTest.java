@@ -16,6 +16,7 @@ import javafx.scene.Parent;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Spinner;
 import net.talaatharb.harness.config.HarnessSettings;
 import net.talaatharb.harness.llm.AnthropicModelProvider;
 import net.talaatharb.harness.llm.ModelProviderRegistry;
@@ -61,6 +62,14 @@ class ModelSectionControllerTest {
             controller.apply(settings);
             assertNull(settings.model.temperature);
             assertNull(settings.model.seed);
+            @SuppressWarnings("unchecked")
+            Spinner<Integer> contextWindow = (Spinner<Integer>) root.lookup("#contextWindowSpinner");
+            contextWindow.getValueFactory().setValue(8192);
+            controller.apply(settings);
+            assertEquals(8192, settings.model.contextWindowTokens);
+            contextWindow.getValueFactory().setValue(100);
+            assertThrows(IllegalArgumentException.class, () -> controller.apply(settings));
+            contextWindow.getValueFactory().setValue(0);
 
             temperature.setText("0");
             seed.setText("42");

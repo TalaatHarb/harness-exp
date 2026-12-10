@@ -81,6 +81,9 @@ public class OpenAiModelProvider implements ModelProvider {
         ObjectNode body = HttpJson.MAPPER.createObjectNode();
         body.put("model", request.model());
         body.set("messages", messages(request.messages()));
+        if (config.contextWindowTokens > 0) {
+            body.put("max_tokens", Math.max(1, config.maxOutputTokens));
+        }
         if (config.temperature != null) {
             body.put("temperature", config.temperature);
         }

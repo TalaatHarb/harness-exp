@@ -114,6 +114,26 @@ class CloudProvidersTest {
     }
 
     @Test
+    void budgetedRequestsEnforceOutputLimitForOpenAiAndOllama() throws Exception {
+        responses.put("/v1/chat/completions", "{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}");
+        responses.put("/api/chat", "{\"model\":\"m\",\"created_at\":\"2026-01-01T00:00:00Z\","
+                + "\"message\":{\"role\":\"assistant\",\"content\":\"ok\"},\"done\":true}\n");
+        for (ModelProvider provider : List.of(new OpenAiModelProvider(), new OllamaModelProvider())) {
+            ModelSettings c = config(provider.id(), provider.id().equals("openai") ? "/v1" : "");
+            c.contextWindowTokens = 8192;
+            c.maxOutputTokens = 512;
+            provider.chat(c, new ModelRequest("m", List.of(ChatMessage.user("hi")), false), null);
+            JsonNode sent = bodies.get(bodies.size() - 1);
+            if (provider.id().equals("ollama")) {
+                assertEquals(8192, sent.path("options").path("num_ctx").asInt());
+                assertEquals(512, sent.path("options").path("num_predict").asInt());
+            } else {
+                assertEquals(512, sent.path("max_tokens").asInt());
+            }
+        }
+    }
+
+    @Test
     void httpErrorsAreReadable() {
         responses.put("/v1/models", "{\"error\":{\"message\":\"Incorrect API key provided\"}}");
         statuses.put("/v1/models", 401);

@@ -21,8 +21,10 @@ public class ModelSettings {
     public String model = "qwen2.5:3b";
     public long requestTimeoutSeconds = 180;
     public boolean streaming = true;
-    /** Reply length cap; required by Anthropic, unused by the other providers. */
+    /** Reply length cap; also enforced on OpenAI and Ollama when context budgeting is enabled. */
     public int maxOutputTokens = DEFAULT_MAX_OUTPUT_TOKENS;
+    /** Configured model context window; zero disables prompt-wide budgeting. */
+    public int contextWindowTokens = 0;
     /** Null leaves the provider default unchanged. Anthropic accepts 0..1, OpenAI 0..2, Ollama >= 0. */
     public Double temperature;
     /**

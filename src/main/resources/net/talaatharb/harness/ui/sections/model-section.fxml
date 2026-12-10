@@ -39,7 +39,7 @@
         <CheckBox fx:id="streamingCheck" text="Stream tokens into the chat" GridPane.rowIndex="5" GridPane.columnIndex="1"/>
         <Label text="Max output tokens" GridPane.rowIndex="6"/>
         <Spinner fx:id="maxTokensSpinner" prefWidth="120" GridPane.rowIndex="6" GridPane.columnIndex="1">
-            <tooltip><Tooltip text="Reply length cap sent to Anthropic (required there; ignored by the other providers)"/></tooltip>
+            <tooltip><Tooltip text="Reply length cap sent to Anthropic; also applied to OpenAI and Ollama when context budgeting is enabled"/></tooltip>
         </Spinner>
         <Label text="Temperature (optional)" GridPane.rowIndex="7"/>
         <TextField fx:id="temperatureField" promptText="blank = provider default" prefWidth="200"
@@ -49,6 +49,11 @@
                    GridPane.rowIndex="8" GridPane.columnIndex="1"/>
         <Label fx:id="samplingLabel" wrapText="true" styleClass="section-help"
                GridPane.rowIndex="9" GridPane.columnSpan="2"/>
+        <Label text="Context window tokens" GridPane.rowIndex="10"/>
+        <Spinner fx:id="contextWindowSpinner" prefWidth="140" editable="true" GridPane.rowIndex="10"
+                 GridPane.columnIndex="1">
+            <tooltip><Tooltip text="Model context window; 0 disables prompt-wide budgeting. Set this to the actual model limit."/></tooltip>
+        </Spinner>
     </GridPane>
     <Label wrapText="true" styleClass="section-help"
            text="Blank temperature and seed preserve provider defaults. Configured values are sent on both streamed and non-streamed chats. Seeds do not guarantee identical replies."/>

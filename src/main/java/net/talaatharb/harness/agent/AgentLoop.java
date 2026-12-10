@@ -1,6 +1,8 @@
 package net.talaatharb.harness.agent;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +22,7 @@ import net.talaatharb.harness.approval.ApprovalService;
 import net.talaatharb.harness.config.HarnessSettings;
 import net.talaatharb.harness.config.SettingsStore;
 import net.talaatharb.harness.context.ContextBuild;
+import net.talaatharb.harness.context.ContextBudget;
 import net.talaatharb.harness.context.ContextBuilder;
 import net.talaatharb.harness.context.ContextSection;
 import net.talaatharb.harness.context.TokenEstimator;
@@ -148,6 +151,8 @@ public class AgentLoop {
             throws InterruptedException {
         HarnessSettings s = ctx.settings();
         AgentLoopSettings limits = s.agentLoop;
+        java.util.Set<ChatMessage> previousTurns = Collections.newSetFromMap(new IdentityHashMap<>());
+        previousTurns.addAll(conversation.snapshot());
 
         hooks.fire(HookPoint.BEFORE_RUN, ctx);
         if (ctx.abortReason() != null) {
@@ -179,7 +184,9 @@ public class AgentLoop {
             }
             attachments.add(attachment);
         }
-        conversation.add(SecretRedactionGuardrail.sanitizeMessage(ChatMessage.user(input.content(), attachments), s));
+        ChatMessage currentUser = SecretRedactionGuardrail.sanitizeMessage(
+                ChatMessage.user(input.content(), attachments), s);
+        conversation.add(currentUser);
 
         java.util.regex.Matcher directMemory = java.util.regex.Pattern.compile(
                 "(?is)^\\s*(?:please\\s+)?remember\\s+that\\s+([^.!?\\r\\n]+)[.!]?\\s*$").matcher(input.content());
@@ -223,6 +230,7 @@ public class AgentLoop {
         compactIfNeeded(ctx, conversation, provider, listener);
 
         int repairs = 0;
+        int lastBudgetNotice = 0;
         Map<String, ChatMessage> loadedSkills = new LinkedHashMap<>();
         // An explicit write request must not be satisfied by a generated card or an unsupported success claim.
         String requiredTool = input.content().matches("(?is)^\\s*(?:please\\s+)?remember\\s+that\\s+\\S.*")
@@ -242,6 +250,15 @@ public class AgentLoop {
             ContextBuild build = contextBuilder.buildDetailed(s, conversation.unsummarized(),
                     conversation.summary());
             List<ChatMessage> assembled = new ArrayList<>(build.messages());
+            if (s.model.contextWindowTokens > 0 && !assembled.contains(currentUser)) {
+                int position = !assembled.isEmpty()
+                        && assembled.get(0).role() == net.talaatharb.harness.llm.Role.SYSTEM ? 1 : 0;
+                assembled.add(position, currentUser);
+                List<ContextSection> sections = new ArrayList<>(build.sections());
+                sections.add(new ContextSection("current-user", 1, currentUser.contentForModel().length(),
+                        TokenEstimator.estimate(currentUser)));
+                build = new ContextBuild(assembled, sections);
+            }
             List<ChatMessage> retainedSkills = new ArrayList<>();
             for (ChatMessage skill : loadedSkills.values()) {
                 if (!assembled.contains(skill)) {
@@ -268,8 +285,15 @@ public class AgentLoop {
                     assembled.add(0, ChatMessage.system(instruction));
                 }
             }
-            List<ChatMessage> context = new ArrayList<>(assembled.stream()
-                    .map(message -> SecretRedactionGuardrail.sanitizeMessage(message, s)).toList());
+            List<ChatMessage> context = new ArrayList<>();
+            List<ChatMessage> oldContext = new ArrayList<>();
+            for (ChatMessage message : assembled) {
+                ChatMessage safe = SecretRedactionGuardrail.sanitizeMessage(message, s);
+                context.add(safe);
+                if (previousTurns.contains(message)) {
+                    oldContext.add(safe);
+                }
+            }
             if (SecretRedactionGuardrail.enabled(s) && context.stream()
                     .anyMatch(m -> m.contentForModel().contains(SecretRedactionGuardrail.REDACTED))) {
                 String policy = "Sensitive values were intentionally replaced with [REDACTED]. Do not ask the user "
@@ -281,7 +305,32 @@ public class AgentLoop {
                     context.add(0, ChatMessage.system(policy));
                 }
             }
-            context = List.copyOf(context);
+            try {
+                ContextBudget.Result fitted = ContextBudget.fit(context, oldContext, s.model, 0);
+                context = fitted.messages();
+                if (fitted.removed() > 0) {
+                    java.util.Set<ChatMessage> retained = Collections.newSetFromMap(new IdentityHashMap<>());
+                    retained.addAll(context);
+                    List<ChatMessage> removed = oldContext.stream().filter(m -> !retained.contains(m)).toList();
+                    int removedChars = removed.stream().mapToInt(m -> m.contentForModel().length()).sum();
+                    int removedTokens = TokenEstimator.estimate(removed);
+                    List<ContextSection> sections = build.sections().stream().map(section ->
+                            "history-window".equals(section.contributor())
+                                    ? new ContextSection(section.contributor(),
+                                            Math.max(0, section.messages() - removed.size()),
+                                            Math.max(0, section.chars() - removedChars),
+                                            Math.max(0, section.estimatedTokens() - removedTokens))
+                                    : section).toList();
+                    build = new ContextBuild(context, sections);
+                    if (fitted.removed() != lastBudgetNotice) {
+                        listener.onNotice("Context budget omitted " + fitted.removed()
+                                + " older message(s) from this model call; the full transcript is retained.");
+                        lastBudgetNotice = fitted.removed();
+                    }
+                }
+            } catch (IllegalArgumentException e) {
+                return limit(ctx, e.getMessage());
+            }
             ctx.setLastContext(context);
             int contextTokens = TokenEstimator.estimate(context);
             ctx.timeline().context(build, ctx.iteration(), context.size(), contextTokens);

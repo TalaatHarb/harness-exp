@@ -37,6 +37,7 @@ public class ModelSectionController implements SettingsSection {
     @FXML private Spinner<Integer> timeoutSpinner;
     @FXML private CheckBox streamingCheck;
     @FXML private Spinner<Integer> maxTokensSpinner;
+    @FXML private Spinner<Integer> contextWindowSpinner;
     @FXML private TextField temperatureField;
     @FXML private TextField seedField;
     @FXML private Label samplingLabel;
@@ -104,6 +105,7 @@ public class ModelSectionController implements SettingsSection {
         SettingsSection.intSpinner(timeoutSpinner, 5, 3600, (int) s.model.requestTimeoutSeconds);
         streamingCheck.setSelected(s.model.streaming);
         SettingsSection.intSpinner(maxTokensSpinner, 1, 1_000_000, s.model.maxOutputTokens);
+        SettingsSection.intSpinner(contextWindowSpinner, 0, 10_000_000, s.model.contextWindowTokens);
         temperatureField.setText(s.model.temperature == null ? "" : s.model.temperature.toString());
         seedField.setText(s.model.seed == null ? "" : s.model.seed.toString());
         onProviderChanged(null, s.model.provider);
@@ -119,6 +121,11 @@ public class ModelSectionController implements SettingsSection {
         } catch (net.talaatharb.harness.llm.ModelProviderException e) {
             throw new IllegalArgumentException(e.getMessage(), e);
         }
+        int contextWindow = SettingsSection.spinnerValue(contextWindowSpinner);
+        int maxTokens = SettingsSection.spinnerValue(maxTokensSpinner);
+        if (contextWindow > 0 && maxTokens >= contextWindow) {
+            throw new IllegalArgumentException("Max output tokens must be smaller than the context window");
+        }
         s.model.provider = providerCombo.getValue();
         s.model.baseUrl = baseUrlField.getText().trim();
         s.model.apiKey = apiKeyField.getText();
@@ -126,7 +133,8 @@ public class ModelSectionController implements SettingsSection {
         s.model.model = model == null || model.isBlank() ? s.model.model : model.trim();
         s.model.requestTimeoutSeconds = SettingsSection.spinnerValue(timeoutSpinner);
         s.model.streaming = streamingCheck.isSelected();
-        s.model.maxOutputTokens = SettingsSection.spinnerValue(maxTokensSpinner);
+        s.model.maxOutputTokens = maxTokens;
+        s.model.contextWindowTokens = contextWindow;
         s.model.temperature = sampling.temperature;
         s.model.seed = sampling.seed;
     }

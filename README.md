@@ -751,6 +751,15 @@ in **Context builder** (on/off, token budget with 0 = message window only, messa
 Compaction costs an extra model call, and a summary can lose details, so the summary section tells the model to ask
 when something important seems missing.
 
+**Prompt-wide budget.** In **Model**, set **Context window tokens** to the model's configured window to enable
+budgeting (the default, 0, leaves it off). Each agent iteration estimates the complete assembled text prompt,
+including skills, tools, memory, RAG, history and attachments, and reserves **Max output tokens**. Older complete
+turns may be omitted with a notice; the transcript is retained. If the current turn and other essential context
+still do not fit, the run stops with a limit message rather than silently dropping them. OpenAI and Ollama also
+receive an output cap when budgeting is enabled; Ollama receives the configured context window.
+Token counts are estimates, not provider tokenization: image costs in particular vary by model, so leave a safety
+margin. Compaction requests are also checked against the configured window.
+
 ## Running
 
 Requirements: Java 25+ (JavaFX 25 and the Markdown renderer need it), Maven, and either [Ollama](https://ollama.com) running locally or a cloud API key (ollama.com, OpenAI or Anthropic; see [Cloud models](#cloud-models-openai--anthropic)).

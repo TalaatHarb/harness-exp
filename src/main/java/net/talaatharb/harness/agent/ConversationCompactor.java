@@ -6,6 +6,7 @@ import java.util.Optional;
 
 import net.talaatharb.harness.config.HarnessSettings;
 import net.talaatharb.harness.context.ContextSettings;
+import net.talaatharb.harness.context.ContextBudget;
 import net.talaatharb.harness.context.TokenEstimator;
 import net.talaatharb.harness.guardrails.SecretRedactionGuardrail;
 import net.talaatharb.harness.llm.ChatMessage;
@@ -106,6 +107,11 @@ public final class ConversationCompactor {
         List<ChatMessage> request = new ArrayList<>();
         request.add(ChatMessage.system(instructions));
         request.add(ChatMessage.user(SecretRedactionGuardrail.redact(transcript.toString().strip(), settings)));
+        try {
+            ContextBudget.fit(request, List.of(), settings.model, 0);
+        } catch (IllegalArgumentException e) {
+            throw new ModelProviderException("Compaction context exceeds the configured budget: " + e.getMessage());
+        }
         ModelReply reply = provider.chat(settings.model, new ModelRequest(settings.model.model, request, false),
                 null);
         String summary = reply.content().replaceAll("(?is)<think>.*?</think>", "").strip();
